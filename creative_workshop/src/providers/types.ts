@@ -1,4 +1,4 @@
-export type ProviderId = 'runninghub' | 'gemini'
+export type ProviderId = 'runninghub' | 'gemini' | 'ark'
 
 export type ProviderCapability =
   | 'text-to-image'

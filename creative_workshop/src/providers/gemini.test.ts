@@ -5,6 +5,8 @@ import {
   defaultGeminiSettings,
   extractNativeGeminiOutputs,
   extractOpenAiImageOutputs,
+  resolveGeminiProtocol,
+  shouldUseProductionProxy,
   submitGeminiTask,
 } from './gemini'
 
@@ -18,6 +20,16 @@ describe('NanoBanana provider', () => {
       '%5BYQ%5D%20gemini%20image:generateContent',
     )
     expect(buildOpenAiImagesUrl('https://example.com')).toBe('https://example.com/v1/images/generations')
+  })
+
+  it('routes the supported New API host through the same-origin proxy', () => {
+    expect(shouldUseProductionProxy('http://38.145.218.40:12001/v1/images/generations')).toBe(true)
+    expect(shouldUseProductionProxy('https://generativelanguage.googleapis.com/v1')).toBe(false)
+  })
+
+  it('routes Gemini image models through the native Gemini endpoint', () => {
+    expect(resolveGeminiProtocol('openai-images', '「AD」gemini-3.1-flash-image')).toBe('newapi-gemini')
+    expect(resolveGeminiProtocol('openai-images', 'imagen-4.0-generate-001')).toBe('openai-images')
   })
 
   it('normalizes native Gemini and OpenAI image outputs', () => {

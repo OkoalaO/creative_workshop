@@ -89,25 +89,33 @@ export async function submitGeminiTask(
   settings: GeminiSettings,
   request: ProviderSubmitRequest,
 ): Promise<ProviderTask> {
-  validateSettings(settings)
+  const resolvedSettings = {
+    ...settings,
+    protocol: resolveGeminiProtocol(settings.protocol, settings.modelId),
+  }
+  validateSettings(resolvedSettings)
 
   if (!geminiAdapter.capabilities.includes(request.capability)) {
     throw new Error('NanoBanana 当前仅支持文生图和图生图。')
   }
 
-  if (settings.protocol === 'openai-images' && request.capability !== 'text-to-image') {
+  if (resolvedSettings.protocol === 'openai-images' && request.capability !== 'text-to-image') {
     throw new Error('OpenAI Images 生成协议暂不支持图生图，请改用 New API 原生 Gemini。')
   }
 
-  if (settings.protocol === 'newapi-gemini') {
-    return submitNewApiGeminiTask(settings, request)
+  if (resolvedSettings.protocol === 'newapi-gemini') {
+    return submitNewApiGeminiTask(resolvedSettings, request)
   }
 
-  if (settings.protocol === 'openai-images') {
-    return submitOpenAiImagesTask(settings, request)
+  if (resolvedSettings.protocol === 'openai-images') {
+    return submitOpenAiImagesTask(resolvedSettings, request)
   }
 
-  return submitInteractionTask(settings, request)
+  return submitInteractionTask(resolvedSettings, request)
+}
+
+export function resolveGeminiProtocol(protocol: GeminiProtocol, modelId: string): GeminiProtocol {
+  return protocol === 'openai-images' && /gemini/i.test(modelId) ? 'newapi-gemini' : protocol
 }
 
 export function buildInteractionsUrl(baseUrl: string) {
@@ -172,7 +180,7 @@ export function extractOpenAiImageOutputs(data: OpenAiImagesResponse): ProviderO
 
 export function getGeminiProtocolDescription(protocol: GeminiProtocol) {
   if (protocol === 'newapi-gemini') return '使用 New API 原生 Gemini generateContent 协议。'
-  if (protocol === 'openai-images') return '使用 OpenAI Images 兼容协议，仅支持文生图。'
+  if (protocol === 'openai-images') return '使用 New API 的 OpenAI 兼容图像接口 /v1/images/generations，仅支持文生图。'
   return '使用 Google Gemini Interactions API 及兼容接口。'
 }
 
@@ -339,8 +347,11 @@ async function fetchWithProductionProxy(url: string, init: RequestInit) {
 }
 
 export function shouldUseProductionProxy(url: string) {
-  if (typeof window === 'undefined' || window.location.protocol !== 'https:') return false
-  return new URL(url).protocol === 'http:'
+  try {
+    return new URL(url).host === '38.145.218.40:12001'
+  } catch {
+    return false
+  }
 }
 
 function createHttpError(status: number, detail: string | undefined, protocol: GeminiProtocol) {

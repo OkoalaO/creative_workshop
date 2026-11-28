@@ -25,6 +25,10 @@ export type RunningHubResponse = {
         taskId?: string | number
         taskStatus?: RunningHubStatus
         promptTips?: string
+        failedReason?: {
+          node_name?: string
+          exception_message?: string
+        }
       }
     | RunningHubResult[]
     | null
@@ -49,14 +53,16 @@ export type RunningHubUploadResponse = {
 }
 
 type RunWorkflowPayload = {
+  apiKey: string
+  workflowId: string
   addMetadata: boolean
   nodeInfoList: unknown
   instanceType: RunningHubSettings['instanceType']
-  usePersonalQueue: 'false'
+  usePersonalQueue: boolean
 }
 
-const RUNNINGHUB_BASE_URL = 'https://www.runninghub.cn/openapi/v2'
-const RUNNINGHUB_PROXY_PREFIX = '/api/runninghub/openapi/v2'
+const RUNNINGHUB_BASE_URL = 'https://www.runninghub.cn'
+const RUNNINGHUB_PROXY_PREFIX = '/api/runninghub'
 export const defaultRunningHubSettings: RunningHubSettings = {
   apiKey: '',
   instanceType: 'default',
@@ -88,10 +94,12 @@ export function buildWorkflowPayload(
   }
 
   return {
+    apiKey: settings.apiKey.trim(),
+    workflowId: workflow.workflowId,
     addMetadata: true,
     nodeInfoList,
     instanceType: settings.instanceType,
-    usePersonalQueue: 'false',
+    usePersonalQueue: false,
   }
 }
 
@@ -100,8 +108,7 @@ export async function submitWorkflowTask(
   prompt: string,
   imageUrl?: string,
 ) {
-  const workflow = requireWorkflow(settings)
-  const response = await fetch(buildRunningHubUrl(`/run/workflow/${workflow.workflowId}`), {
+  const response = await fetch(buildRunningHubUrl('/task/openapi/create'), {
     method: 'POST',
     headers: buildHeaders(settings.apiKey),
     body: JSON.stringify(buildWorkflowPayload(settings, prompt, imageUrl)),
@@ -112,9 +119,11 @@ export async function submitWorkflowTask(
 
 export async function uploadImage(apiKey: string, file: File) {
   const formData = new FormData()
+  formData.append('apiKey', apiKey.trim())
   formData.append('file', file)
+  formData.append('fileType', 'input')
 
-  const response = await fetch(buildRunningHubUrl('/media/upload/binary'), {
+  const response = await fetch(buildRunningHubUrl('/task/openapi/upload'), {
     method: 'POST',
     headers: buildAuthHeaders(apiKey),
     body: formData,
@@ -125,12 +134,12 @@ export async function uploadImage(apiKey: string, file: File) {
     throw new Error(data.message || data.msg || `上传失败，HTTP ${response.status}`)
   }
 
-  const imageUrl = data.data?.download_url || data.data?.fileName
-  if (!imageUrl) {
+  const workflowFile = data.data?.fileName || data.data?.download_url
+  if (!workflowFile) {
     throw new Error('图片已上传，但 RunningHub 没有返回可用链接。')
   }
 
-  return imageUrl
+  return workflowFile
 }
 
 export async function queryTask(apiKey: string, taskId: string | undefined): Promise<RunningHubResponse> {
@@ -138,13 +147,38 @@ export async function queryTask(apiKey: string, taskId: string | undefined): Pro
     throw new Error('缺少 RunningHub 任务 ID，无法查询结果。')
   }
 
-  const response = await fetch(buildRunningHubUrl('/query'), {
+  const response = await fetch(buildRunningHubUrl('/task/openapi/outputs'), {
     method: 'POST',
     headers: buildHeaders(apiKey),
-    body: JSON.stringify({ taskId }),
+    body: JSON.stringify({ apiKey: apiKey.trim(), taskId }),
   })
 
-  return parseRunningHubResponse(response, '查询失败')
+  const data = (await response.json()) as RunningHubResponse
+  if (!response.ok) {
+    throw new Error(data.errorMessage || data.msg || `查询失败，HTTP ${response.status}`)
+  }
+
+  if (data.code === 804) return { ...data, taskId, status: 'RUNNING', results: [] }
+  if (data.code === 813) return { ...data, taskId, status: 'QUEUED', results: [] }
+  if (data.code === 805) {
+    return {
+      ...data,
+      taskId,
+      status: 'FAILED',
+      errorMessage: getTaskFailureMessage(data),
+      results: [],
+    }
+  }
+  if (data.code) {
+    throw new Error(data.errorMessage || data.msg || '查询失败。')
+  }
+
+  return {
+    ...data,
+    taskId,
+    status: 'SUCCESS',
+    results: Array.isArray(data.data) ? data.data : data.results ?? [],
+  }
 }
 
 export function extractResultUrls(results: RunningHubResult[] | null | undefined) {
@@ -152,7 +186,7 @@ export function extractResultUrls(results: RunningHubResult[] | null | undefined
 }
 
 export function buildRunningHubUrl(path: string) {
-  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+  if (typeof window !== 'undefined') {
     return `${RUNNINGHUB_PROXY_PREFIX}${path}`
   }
 
@@ -181,10 +215,26 @@ async function parseRunningHubResponse(response: Response, fallbackMessage: stri
 
   if (data.data && !Array.isArray(data.data) && typeof data.data === 'object') {
     const taskId = data.data.taskId ? String(data.data.taskId) : data.taskId
-    return { ...data, taskId, status: data.data.taskStatus ?? data.status }
+    return {
+      ...data,
+      taskId,
+      status: data.data.taskStatus ?? data.status,
+      errorMessage: data.data.taskStatus === 'FAILED' ? data.data.promptTips || data.errorMessage : data.errorMessage,
+    }
   }
 
   return data
+}
+
+function getTaskFailureMessage(response: RunningHubResponse) {
+  if (response.data && !Array.isArray(response.data) && typeof response.data === 'object') {
+    return response.data.failedReason?.exception_message
+      || response.data.failedReason?.node_name
+      || response.errorMessage
+      || response.msg
+      || 'RunningHub 任务执行失败。'
+  }
+  return response.errorMessage || response.msg || 'RunningHub 任务执行失败。'
 }
 
 function requireWorkflow(settings: RunningHubSettings) {

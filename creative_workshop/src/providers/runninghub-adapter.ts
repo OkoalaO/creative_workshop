@@ -1,6 +1,6 @@
 import {
-  extractResultUrls,
   queryTask,
+  type RunningHubResult,
   type RunningHubResponse,
   type RunningHubSettings,
   submitWorkflowTask,
@@ -38,12 +38,20 @@ export const runningHubAdapter: ProviderAdapter<RunningHubSettings> = {
   normalizeError: (error) => (error instanceof Error ? error : new Error('RunningHub 请求失败。')),
 }
 
-function normalizeRunningHubTask(response: RunningHubResponse): ProviderTask {
+export function normalizeRunningHubTask(response: RunningHubResponse): ProviderTask {
   return {
     taskId: response.taskId,
     status: response.status ?? 'RUNNING',
-    outputs: extractResultUrls(response.results).map((url) => ({ type: 'image', url })),
+    outputs: (response.results ?? []).flatMap((result) => {
+      const url = result.url || result.fileUrl
+      return url ? [{ type: getRunningHubOutputType(result, url), url }] : []
+    }),
     errorMessage: response.errorMessage,
     raw: response,
   }
+}
+
+function getRunningHubOutputType(result: RunningHubResult, url: string): 'image' | 'video' {
+  const fileType = `${result.outputType ?? ''} ${result.fileType ?? ''} ${url}`.toLowerCase()
+  return /\.(mp4|mov|webm|mkv)(?:[?#]|$)|\b(video|mp4|mov|webm|mkv)\b/.test(fileType) ? 'video' : 'image'
 }

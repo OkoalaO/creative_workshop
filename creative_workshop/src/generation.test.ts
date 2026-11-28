@@ -14,4 +14,9 @@ describe('generation mode resolution', () => {
   it('keeps the historical mode during retry', () => {
     expect(resolveGenerationMode('gemini', true, undefined, 'text-to-image')).toBe('text-to-image')
   })
+
+  it('uses text or image video mode for Seedance', () => {
+    expect(resolveGenerationMode('ark', false)).toBe('text-to-video')
+    expect(resolveGenerationMode('ark', true)).toBe('image-to-video')
+  })
 })

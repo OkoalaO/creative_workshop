@@ -1,6 +1,22 @@
 {
   "rewrites": [
     {
+      "source": "/api/ark/api/v3/contents/generations/tasks/:taskId",
+      "destination": "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/:taskId"
+    },
+    {
+      "source": "/api/ark/api/v3/contents/generations/tasks",
+      "destination": "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
+    },
+    {
+      "source": "/api/volink/v1/models",
+      "destination": "https://api.volink.org/v1/models"
+    },
+    {
+      "source": "/api/volink/v1/chat/completions",
+      "destination": "https://api.volink.org/v1/chat/completions"
+    },
+    {
       "source": "/api/newapi/v1beta/models/:model",
       "destination": "http://38.145.218.40:12001/v1beta/models/:model"
     },
@@ -13,16 +29,16 @@
       "destination": "http://38.145.218.40:12001/interactions"
     },
     {
-      "source": "/api/runninghub/openapi/v2/run/workflow/:workflowId",
-      "destination": "https://www.runninghub.cn/openapi/v2/run/workflow/:workflowId"
+      "source": "/api/runninghub/task/openapi/create",
+      "destination": "https://www.runninghub.cn/task/openapi/create"
     },
     {
-      "source": "/api/runninghub/openapi/v2/query",
-      "destination": "https://www.runninghub.cn/openapi/v2/query"
+      "source": "/api/runninghub/task/openapi/outputs",
+      "destination": "https://www.runninghub.cn/task/openapi/outputs"
     },
     {
-      "source": "/api/runninghub/openapi/v2/media/upload/binary",
-      "destination": "https://www.runninghub.cn/openapi/v2/media/upload/binary"
+      "source": "/api/runninghub/task/openapi/upload",
+      "destination": "https://www.runninghub.cn/task/openapi/upload"
     }
   ]
 }
